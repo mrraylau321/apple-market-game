@@ -757,6 +757,14 @@ function Settings({ state, save, disabled }) {
             {number("sellerMin", "賣方最低成本")}
             {number("sellerMax", "賣方最高成本")}
           </div>
+          {toggle(
+            "rerollAfterTrade",
+            "每次成交後重新抽底價",
+            "預設開啟。買賣雙方各自喺設定範圍重新隨機抽價；可以抽中相同數字。",
+          )}
+          <p className="muted">
+            每次成交都會清空雙方所有未完成報價，包括同其他玩家嘅報價。
+          </p>
         </section>
         <section className="settings-section">
           <h3>02 / 資金與交易</h3>
@@ -825,6 +833,22 @@ function Player({ state, session, run, disabled }) {
     [accepting, setAccepting] = useState(null),
     [privateVisible, setPrivateVisible] = useState(true);
   const me = state.me;
+  useEffect(() => {
+    setPrice("");
+    setSent(false);
+    setAccepting(null);
+  }, [me.count]);
+  useEffect(() => {
+    if (
+      accepting &&
+      !state.offers.some((o) => o.id === accepting.id && o.status === "pending")
+    ) {
+      setAccepting(null);
+    }
+  }, [state.offers, accepting]);
+  const opponents = state.players
+    .filter((p) => p.role && p.role !== me.role)
+    .sort((a, b) => Number(a.id) - Number(b.id));
   const gain =
     price === ""
       ? null
@@ -909,7 +933,17 @@ function Player({ state, session, run, disabled }) {
               {state.settings.tradeLimit
                 ? ` / ${state.settings.tradeLimit}`
                 : " 單 · 無上限"}
+              <br />
+              {state.settings.rerollAfterTrade
+                ? "每次成交後重新抽底價（可能抽中相同數字）。"
+                : "今場底價固定。"}
+              成交後雙方所有未完成報價會清空。
             </p>
+            {me.count > 0 && state.settings.rerollAfterTrade && (
+              <p className="saved" role="status">
+                第 {me.count} 單已入帳，底價已重新抽籤。下一單請按目前底價議價。
+              </p>
+            )}
           </>
         ) : (
           <div className="waiting-message">
@@ -954,18 +988,25 @@ function Player({ state, session, run, disabled }) {
             >
               <div className="form-grid">
                 <label>
-                  對方玩家 ID
-                  <input
-                    placeholder="例如 B7K"
+                  選擇交易對手
+                  <select
                     value={to}
-                    maxLength={3}
-                    autoComplete="off"
+                    disabled={disabled}
                     onChange={(e) => {
-                      setTo(e.target.value.toUpperCase());
+                      setTo(e.target.value);
                       setSent(false);
                     }}
                     required
-                  />
+                  >
+                    <option value="">
+                      揀一位{me.role === "buyer" ? "賣方" : "買方"}
+                    </option>
+                    {opponents.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.id} · {p.name}
+                      </option>
+                    ))}
+                  </select>
                 </label>
                 <label>
                   成交價
@@ -976,6 +1017,7 @@ function Player({ state, session, run, disabled }) {
                     step=".01"
                     placeholder="0"
                     value={price}
+                    disabled={disabled}
                     onChange={(e) => {
                       setPrice(e.target.value);
                       setSent(false);

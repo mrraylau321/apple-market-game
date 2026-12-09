@@ -29,6 +29,7 @@ test("balanced draws, hidden roles before draw, stratified values, no duplicate 
       s = r.players.filter((p) => p.role === "seller");
     assert.ok(Math.abs(b.length - s.length) <= 1);
     assert.equal(new Set(r.players.map((p) => p.id)).size, n);
+    assert.ok(r.players.every((p) => /^\d{3}$/.test(p.id)));
     assert.ok(b.every((p) => p.value >= 20 && p.value <= 40));
     assert.ok(s.every((p) => p.value >= 10 && p.value <= 30));
     if (n > 50) {
@@ -179,4 +180,82 @@ test("public trades do not accidentally expose profits or secret values", () => 
 test("cent fees accept normal decimal floating representations", () => {
   assert.equal(settings({ fee: 0.29 }).fee, 0.29);
   assert.throws(() => settings({ fee: 0.291 }));
+});
+
+for (const rerollAfterTrade of [true, false]) {
+  test(`six players: clear every incoming/outgoing offer for both parties (reroll=${rerollAfterTrade})`, () => {
+    const { m, a, r } = setup({ rerollAfterTrade }, 6);
+    const [b1, b2, b3] = r.players.filter((p) => p.role === "buyer");
+    const [s1, s2, s3] = r.players.filter((p) => p.role === "seller");
+    const offer = (from, to) => m.offer(a.room, from.token, to.id, 25);
+    const accepted = offer(s1, b1);
+    const stale = [
+      offer(b1, s1),
+      offer(b1, s2),
+      offer(s3, b1),
+      offer(s1, b2),
+      offer(b3, s1),
+    ];
+    const unrelated = offer(s2, b2);
+    const before = r.players.map((p) => ({
+      id: p.id,
+      value: p.value,
+      balance: p.balance,
+    }));
+    m.respond(a.room, b1.token, accepted, "accept");
+    assert.equal(
+      r.trades[0].buyerProfit,
+      (before.find((p) => p.id === b1.id).value - 25) * 100,
+    );
+    assert.equal(
+      r.trades[0].sellerProfit,
+      (25 - before.find((p) => p.id === s1.id).value) * 100,
+    );
+    assert.ok(
+      stale.every(
+        (id) => r.offers.find((o) => o.id === id).status === "expired",
+      ),
+    );
+    assert.equal(r.offers.find((o) => o.id === unrelated).status, "pending");
+    for (const p of [b1, s1])
+      assert.equal(
+        m.view(a.room, p.token).offers.filter((o) => o.status === "pending")
+          .length,
+        0,
+      );
+    for (const p of [b2, b3, s2, s3])
+      assert.equal(p.value, before.find((q) => q.id === p.id).value);
+    assert.ok(b1.value >= 20 && b1.value <= 40);
+    assert.ok(s1.value >= 10 && s1.value <= 30);
+    if (!rerollAfterTrade) {
+      assert.equal(b1.value, before.find((p) => p.id === b1.id).value);
+      assert.equal(s1.value, before.find((p) => p.id === s1.id).value);
+    }
+    assert.throws(() => m.respond(a.room, s2.token, stale[1], "accept"));
+    m.respond(a.room, b2.token, unrelated, "accept");
+    assert.equal(r.trades.length, 2);
+  });
+}
+test("redraw uses the configured range after settlement, including repeated values", () => {
+  const { m, a, r, b, s } = setup({
+    buyerMin: 30,
+    buyerMax: 30,
+    sellerMin: 10,
+    sellerMax: 10,
+  });
+  // Give the participants old values outside the singleton next-draw range.
+  b.value = 40;
+  s.value = 5;
+  const id = m.offer(a.room, s.token, b.id, 20);
+  m.respond(a.room, b.token, id, "accept");
+  assert.equal(b.profit, 2000);
+  assert.equal(s.profit, 1500);
+  assert.equal(b.value, 30);
+  assert.equal(s.value, 10);
+  const next = m.offer(a.room, s.token, b.id, 20);
+  m.respond(a.room, b.token, next, "accept");
+  assert.equal(b.value, 30);
+  assert.equal(s.value, 10);
+  assert.equal(r.trades[0].buyerProfit, 2000);
+  assert.equal(r.trades[1].buyerProfit, 1000);
 });

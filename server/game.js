@@ -12,6 +12,7 @@ export const defaults = {
   fee: 0,
   showTrades: false,
   showProfits: false,
+  rerollAfterTrade: true,
 };
 const fail = (message) => {
   throw new Error(message);
@@ -123,7 +124,7 @@ export class Market {
       fail("呢個名已有人用，加個花名再試");
     let idp;
     do {
-      idp = code(3);
+      idp = String(randomInt(100, 1000));
     } while (r.players.some((p) => p.id === idp));
     const p = {
       id: idp,
@@ -297,17 +298,25 @@ export class Market {
       round: r.round,
       at: Date.now(),
     });
-    if (r.settings.tradeLimit)
-      for (const pending of r.offers)
-        if (
-          pending.status === "pending" &&
-          [buyer, seller].some(
-            (q) =>
-              q.roundCount >= r.settings.tradeLimit &&
-              (pending.from === q.id || pending.to === q.id),
-          )
+    if (r.settings.rerollAfterTrade) {
+      // Settle with the old private values, then independently draw the next
+      // values. A fresh random draw can legitimately repeat the same number.
+      buyer.value = randomInt(r.settings.buyerMin, r.settings.buyerMax + 1);
+      seller.value = randomInt(r.settings.sellerMin, r.settings.sellerMax + 1);
+    }
+    // Every settlement invalidates BOTH participants' incoming AND outgoing
+    // pending offers, including offers with third parties. This is unconditional,
+    // even when hosts turn off value redraw. Unrelated offers remain valid.
+    for (const pending of r.offers) {
+      if (
+        pending.status === "pending" &&
+        [buyer, seller].some(
+          (q) => pending.from === q.id || pending.to === q.id,
         )
-          pending.status = "expired";
+      ) {
+        pending.status = "expired";
+      }
+    }
   }
   view(id, t) {
     const { r, p, admin } = this.auth(id, t);
