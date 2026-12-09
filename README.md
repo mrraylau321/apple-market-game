@@ -16,7 +16,9 @@ Open http://localhost:3000. `npm run dev` rebuilds and starts the server; rebuil
 
 ## Host flow
 
-Create a room, choose rules under 遊戲設定, return to 遊戲大廳 and display the QR. Players enter a name only. Draw roles once everyone joins, then start the round. Stop manually or let the timer expire. Reveal or hide results, then continue with the same roles, values and cumulative balances. Per-round limits reset on continuation.
+Choose 建立新場次 and sign in with the public demo credentials **apple / marketadmin**. Override these defaults using `ADMIN_USERNAME` and `ADMIN_PASSWORD` environment variables if desired. The login creates a room-specific host session; it does not grant access to other hosts' rooms.
+
+Choose rules under 遊戲設定, return to 遊戲大廳 and display the QR. Players enter a name only. Draw roles once everyone joins, then start the round. Stop manually or let the timer expire. Reveal or hide results, then continue with the same roles, values and cumulative balances. Per-round limits reset on continuation.
 
 Defaults: buyer values 20–40; seller costs 10–30; 5 minutes; unlimited trades; initial balance 100; no negative balances; zero fee; secret trades and profits. Fee, when enabled, is charged to **each** participant per trade. One accepted offer exchanges one apple. Buyer gain = value − price − fee; seller gain = price − cost − fee. Balance = initial balance + accumulated gains. Settlement does not separately deduct sale principal. A loss is allowed if the resulting balance stays nonnegative, unless negative balances are enabled.
 
@@ -28,7 +30,7 @@ Random 192-bit bearer credentials identify hosts/players; short display IDs alon
 
 Server validates role, ownership, deadline, numeric price, balance and trade cap on every settlement. Integer cents and synchronous commit avoid rounding and duplicate-accept races. Pending offers expire at round end; rejections and cancellations are supported.
 
-This is an **ephemeral, single-instance demo**: rooms are in memory, are removed after 24 hours when inactive, and disappear on service restart/redeploy/idle shutdown. Free Render instances sleep after inactivity and can take about one minute to wake. Normal browser reconnect/refresh preserves the session while the server survives. No account-based host recovery. Do not use this demo for real money or as durable event storage. 200 players per room is an enforced limit, not a tested capacity guarantee. Export visible results before leaving. Public landing page permits anyone to create an isolated room.
+This is an **ephemeral, single-instance demo**: rooms are in memory, are removed after 24 hours when inactive, and disappear on service restart/redeploy/idle shutdown. Free Render instances sleep after inactivity and can take about one minute to wake. Normal browser reconnect/refresh preserves the session while the server survives. No account-based host recovery. Do not use this demo for real money or as durable event storage. 200 players per room is an enforced limit, not a tested capacity guarantee. A local integration test covers 60 simultaneous WebSocket clients and 30 concurrent accepted trades. Export visible results before leaving. Anyone knowing the public demo login can create an isolated room.
 
 Deploy a Node web service on Render: build `npm ci && npm run build`, start `npm start`, free plan, Singapore region, `PORT` assigned by Render. Health endpoint `/health`. Use one instance; scaling requires shared authoritative state. For long-term event use, add durable storage and host authentication before deployment.
 
