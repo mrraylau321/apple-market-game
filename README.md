@@ -1,0 +1,37 @@
+# 蘋果市場 · Apple Market
+
+AI-free, Cantonese classroom market game. Node.js + React + Socket.IO. No AI APIs, accounts, paid services, or database required.
+
+## Run
+
+Node 22+ (24 recommended).
+
+```sh
+npm ci
+npm run build
+npm start
+```
+
+Open http://localhost:3000. `npm run dev` rebuilds and starts the server; rebuild after edits. Run `npm test` for market/protocol tests. The portable esbuild WebAssembly compiler avoids native executable requirements on managed Windows machines.
+
+## Host flow
+
+Create a room, choose rules under 遊戲設定, return to 遊戲大廳 and display the QR. Players enter a name only. Draw roles once everyone joins, then start the round. Stop manually or let the timer expire. Reveal or hide results, then continue with the same roles, values and cumulative balances. Per-round limits reset on continuation.
+
+Defaults: buyer values 20–40; seller costs 10–30; 5 minutes; unlimited trades; initial balance 100; no negative balances; zero fee; secret trades and profits. Fee, when enabled, is charged to **each** participant per trade. One accepted offer exchanges one apple. Buyer gain = value − price − fee; seller gain = price − cost − fee. Balance = initial balance + accumulated gains. Settlement does not separately deduct sale principal. A loss is allowed if the resulting balance stays nonnegative, unless negative balances are enabled.
+
+Buyers/sellers differ by at most one participant. The extra role on odd-sized rooms is randomized. Each side's configured interval is divided into equal strata, a value sampled in each, then shuffled. This balances coverage; it does not promise equal profit opportunity for arbitrary ranges.
+
+## Privacy and demo boundaries
+
+Random 192-bit bearer credentials identify hosts/players; short display IDs alone never authorize actions. Browser localStorage keeps sessions on refresh. Credentials are not put in QR codes or share links. Values never leave the server except to their owner. Hidden profits and trades are omitted from other participants' and the host's payloads, not just visually hidden. Results reveal only profits/balances, never private values. React escapes player names.
+
+Server validates role, ownership, deadline, numeric price, balance and trade cap on every settlement. Integer cents and synchronous commit avoid rounding and duplicate-accept races. Pending offers expire at round end; rejections and cancellations are supported.
+
+This is an **ephemeral, single-instance demo**: rooms are in memory, are removed after 24 hours when inactive, and disappear on service restart/redeploy/idle shutdown. Free Render instances sleep after inactivity and can take about one minute to wake. Normal browser reconnect/refresh preserves the session while the server survives. No account-based host recovery. Do not use this demo for real money or as durable event storage. 200 players per room is an enforced limit, not a tested capacity guarantee. Export visible results before leaving. Public landing page permits anyone to create an isolated room.
+
+Deploy a Node web service on Render: build `npm ci && npm run build`, start `npm start`, free plan, Singapore region, `PORT` assigned by Render. Health endpoint `/health`. Use one instance; scaling requires shared authoritative state. For long-term event use, add durable storage and host authentication before deployment.
+
+## UI
+
+Project-local UI Taste installed under `.agents/skills/ui-taste` (excluded from Git). Warm paper, forest ink, tomato action accent. Desktop QR lobby and mobile private trade pass. Generated design target and real browser verification captures are kept in local `artifacts/`, excluded from app/public assets.
