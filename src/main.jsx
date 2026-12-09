@@ -38,6 +38,7 @@ const phaseName = {
 };
 const path = location.pathname.split("/").filter(Boolean);
 const initialRoom = (path[1] || "").toUpperCase();
+const hostEntry = path[0] === "host" && !initialRoom;
 function readSession() {
   try {
     return JSON.parse(localStorage.getItem(`apple:${path[0]}:${initialRoom}`));
@@ -76,7 +77,6 @@ function App() {
     [room, setRoom] = useState(initialRoom),
     [name, setName] = useState(""),
     [notice, setNotice] = useState(""),
-    [hostLogin, setHostLogin] = useState(false),
     [username, setUsername] = useState(""),
     [password, setPassword] = useState("");
   useEffect(() => {
@@ -161,12 +161,10 @@ function App() {
           {notice}
         </div>
       )}
-      {hostLogin && (
-        <div className="modal-backdrop">
+      {!session && hostEntry && (
+        <main className="host-entry">
           <section
-            className="panel modal"
-            role="dialog"
-            aria-modal="true"
+            className="panel host-login"
             aria-labelledby="host-login-title"
           >
             <span className="eyebrow">HOST ENTRANCE</span>
@@ -177,8 +175,11 @@ function App() {
               onSubmit={(e) => {
                 e.preventDefault();
                 run(async () => {
-                  const s = await api("/api/rooms", { username, password });
-                  setHostLogin(false);
+                  const fields = new FormData(e.currentTarget);
+                  const s = await api("/api/rooms", {
+                    username: String(fields.get("username") || "").trim(),
+                    password: String(fields.get("password") || ""),
+                  });
                   setPassword("");
                   enter(s);
                 });
@@ -187,7 +188,10 @@ function App() {
               <label>
                 主持人帳號
                 <input
-                  autoFocus
+                  name="username"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
                   autoComplete="username"
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
@@ -198,6 +202,7 @@ function App() {
                 主持人密碼
                 <input
                   type="password"
+                  name="password"
                   autoComplete="current-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
@@ -210,21 +215,14 @@ function App() {
                 </p>
               )}
               <div className="actions">
-                <Button
-                  secondary
-                  type="button"
-                  onClick={() => {
-                    setHostLogin(false);
-                    setError("");
-                  }}
-                >
-                  返回
+                <a className="button secondary" href="/">返回</a>
+                <Button type="submit" disabled={busy}>
+                  {busy ? "正在建立場次…" : "登入並建立場次"}
                 </Button>
-                <Button disabled={busy}>登入並建立場次</Button>
               </div>
             </form>
           </section>
-        </div>
+        </main>
       )}
       {error && (
         <div className="error" role="alert">
@@ -234,7 +232,7 @@ function App() {
           </button>
         </div>
       )}
-      {!session ? (
+      {!session && !hostEntry ? (
         <main className="welcome">
           <div className="welcome-intro">
             <span className="eyebrow">THE MARKET IS YOURS</span>
@@ -303,20 +301,16 @@ function App() {
             </form>
             <div className="entry-divider" />
             <p className="muted">你係今場主持人？</p>
-            <Button
-              secondary
-              disabled={busy}
-              onClick={() => setHostLogin(true)}
-              icon={Users}
-            >
-              建立新場次
-            </Button>
+            <a className="button secondary" href="/host">
+              <Users size={18} aria-hidden="true" />
+              <span>建立新場次</span>
+            </a>
             <small className="fineprint">
               唔使註冊。入場後留住呢個瀏覽器，就可以接返遊戲。
             </small>
           </section>
         </main>
-      ) : !state ? (
+      ) : !session ? null : !state ? (
         <main className="loading">
           <Apple />
           <h2>正在連接市場…</h2>
