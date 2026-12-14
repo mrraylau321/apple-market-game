@@ -106,6 +106,7 @@ export function createApp() {
       s.data = { room, token };
       next();
     } catch (e) {
+      e.data = { code: "SESSION_EXPIRED" };
       next(e);
     }
   });
@@ -115,8 +116,14 @@ export function createApp() {
   const timer = setInterval(() => {
     for (const r of market.rooms.values()) {
       if (market.expire(r)) publish(r.id);
-      if (Date.now() - r.createdAt > 24 * 3600000 && r.phase !== "live")
+      if (Date.now() - r.createdAt > 24 * 3600000 && r.phase !== "live") {
         market.rooms.delete(r.id);
+        for (const s of io.sockets.sockets.values()) {
+          if (s.data.room !== r.id) continue;
+          s.emit("session_expired", "房間已過期，請重新入場");
+          s.disconnect(true);
+        }
+      }
     }
     for (const [key, b] of rate)
       if (Date.now() - b.at > 60000) rate.delete(key);

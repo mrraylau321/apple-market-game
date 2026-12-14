@@ -36,15 +36,23 @@ const phaseName = {
   live: "交易進行中",
   ended: "本回合已結束",
 };
-const path = location.pathname.split("/").filter(Boolean);
-const initialRoom = (path[1] || "").toUpperCase();
-const hostEntry = path[0] === "host" && !initialRoom;
-function readSession() {
-  try {
-    return JSON.parse(localStorage.getItem(`apple:${path[0]}:${initialRoom}`));
-  } catch {
-    return null;
+function readRoute() {
+  const { pathname } = location;
+  const match = pathname.match(/^\/(host|join)(?:\/([a-zA-Z2-9]{4}))?\/?$/);
+  const entry = match?.[1];
+  const room = match?.[2]?.toUpperCase() || "";
+  let session = null;
+  if (room) {
+    try {
+      const saved = JSON.parse(localStorage.getItem(`apple:${entry}:${room}`));
+      const kind = entry === "host" ? "admin" : "player";
+      if (saved?.room === room && saved.kind === kind && saved.token)
+        session = saved;
+    } catch {
+      // A broken or unavailable storage entry should still allow signing in.
+    }
   }
+  return { pathname, entry, room, session };
 }
 async function api(url, data, auth) {
   const r = await fetch(url, {
@@ -68,9 +76,32 @@ function Button({ children, icon: Icon, secondary = false, ...props }) {
   );
 }
 function App() {
-  const [session, setSession] = useState(readSession),
-    [state, setState] = useState(null),
-    [error, setError] = useState(""),
+  const [route, setRoute] = useState(readRoute);
+  useEffect(() => {
+    function restore() {
+      const next = readRoute();
+      // Following the in-game offers anchor should preserve the current form.
+      setRoute((prev) => (prev.pathname === next.pathname ? prev : next));
+    }
+    window.addEventListener("popstate", restore);
+    return () => window.removeEventListener("popstate", restore);
+  }, []);
+  // Reset all room-specific UI and subscriptions together, including QR sign-in
+  // where the path is identical before and after joining.
+  return (
+    <MarketPage
+      key={`${route.pathname}:${!!route.session}`}
+      route={route}
+      setRoute={setRoute}
+    />
+  );
+}
+
+function MarketPage({ route, setRoute }) {
+  const { session, room: initialRoom, pathname } = route;
+  const hostEntry = route.entry === "host";
+  const [state, setState] = useState(null),
+    [error, setError] = useState(route.error || ""),
     [busy, setBusy] = useState(false),
     [connected, setConnected] = useState(false),
     [tab, setTab] = useState("game"),
@@ -81,30 +112,39 @@ function App() {
     [password, setPassword] = useState("");
   useEffect(() => {
     if (!session) return;
-    let active = true;
-    api(`/api/rooms/${session.room}`, undefined, session)
-      .then((s) => {
-        if (active) setState(s);
-      })
-      .catch((e) => {
-        if (active) setError(e.message);
-      });
+    function expired(message) {
+      if (location.pathname !== pathname) return;
+      const key = `apple:${route.entry}:${session.room}`;
+      try {
+        // Another tab may already have saved a replacement session.
+        if (JSON.parse(localStorage.getItem(key))?.token === session.token)
+          localStorage.removeItem(key);
+      } catch {
+        // The in-memory session still needs to be released.
+      }
+      if (hostEntry) history.replaceState(null, "", "/host");
+      setRoute({ ...readRoute(), session: null, error: message });
+    }
+    // The server sends a fresh snapshot on every connection. A separate GET
+    // could arrive later and overwrite a newer socket update.
     const socket = io({ auth: session });
     socket.on("connect", () => {
       setConnected(true);
       setError("");
     });
     socket.on("disconnect", () => setConnected(false));
+    socket.on("session_expired", expired);
     socket.on("connect_error", (e) => {
+      if (e.data?.code === "SESSION_EXPIRED") return expired(e.message);
       setConnected(false);
       setError(e.message);
     });
     socket.on("state", (s) => setState(s));
     return () => {
-      active = false;
+      socket.off();
       socket.disconnect();
     };
-  }, [session]);
+  }, [route, setRoute]);
   async function run(fn) {
     setBusy(true);
     setError("");
@@ -117,11 +157,18 @@ function App() {
     }
   }
   function enter(s) {
-    const p = s.kind === "admin" ? "host" : "join";
-    history.pushState({}, "", `/${p}/${s.room}`);
-    localStorage.setItem(`apple:${p}:${s.room}`, JSON.stringify(s));
-    setSession(s);
-    setTab("game");
+    if (location.pathname !== pathname) return;
+    const entry = s.kind === "admin" ? "host" : "join";
+    const target = `/${entry}/${s.room}`;
+    try {
+      localStorage.setItem(`apple:${entry}:${s.room}`, JSON.stringify(s));
+    } catch {
+      // Allow play for this visit even when storage is disabled.
+    }
+    if (route.entry === entry && initialRoom === s.room)
+      history.replaceState(null, "", target);
+    else history.pushState(null, "", target);
+    setRoute({ pathname: target, entry, room: s.room, session: s });
   }
   function admin(action, data) {
     return run(() =>

@@ -14,6 +14,17 @@ npm start
 
 Open http://localhost:3000. `npm run dev` rebuilds and starts the server; rebuild after edits. Run `npm test` for market/protocol tests. The portable esbuild WebAssembly compiler avoids native executable requirements on managed Windows machines.
 
+## Mobile regression tests
+
+After `npm ci`, run the following from the project root.
+
+```sh
+npx playwright install --with-deps webkit chromium
+npm run test:e2e
+```
+
+Playwright rebuilds the client and runs the suite with iPhone 13 (WebKit) and Pixel 7 (Chromium) emulation. Each test starts its own in-memory server on a random loopback port. The suite covers host login, manual and QR entry (decoding the rendered QR), back/forward, reload, dropped connections and missing or expired rooms. To run just one project, use `npm run test:e2e -- --project=webkit` or `--project=chromium`.
+
 ## Host flow
 
 Choose 建立新場次 and sign in with the public demo credentials **apple / marketadmin**. Override these defaults using `ADMIN_USERNAME` and `ADMIN_PASSWORD` environment variables if desired. The login creates a room-specific host session; it does not grant access to other hosts' rooms.
